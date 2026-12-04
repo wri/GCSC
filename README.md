@@ -29,6 +29,9 @@ The [crop sLUC data directory](data/sLUC_emission_factors/) contains four levels
 
 The global folder contains one file per gas series, with one row per crop. The three administrative folders group individual crop CSVs by gas. For example, the ADM0 seed cotton factor for all gases combined is in `individual_commodities_CO2e/EF_ADM0_COTT_CO2e.csv`.
 
+An administrative table includes a crop and jurisdiction only when estimated commercial production is positive in all six reporting years. A larger area's emissions include those allocated to smaller areas with zero production. Its emissions can therefore exceed the sum of the published rows for those smaller areas.
+
+When a lower-level GADM identifier is `NA`, the row covers an unassigned area within the known parent jurisdiction. The same `NA` occurs under different parents. Use rows with a complete identifier to match a named district or state to a map. If your sourcing data identify only the parent, use the factor from that parent's table.
 
 
 
@@ -41,19 +44,23 @@ The global folder contains one file per gas series, with one row per crop. The t
 
 
 
-Each emission factors CSV table contains the following variables:
+| Crop table columns | Meaning |
+| --- | --- |
+| `GID_0`, `GID_1`, `GID_2` | GADM 4.1 country, first-level and second-level identifiers. Each administrative table includes columns down to its own level. Global tables have no GADM columns. |
+| `crop_type` | Crop code in the commodity list below. |
+| `LD_2020` through `LD_2025` | Linearly discounted emissions for each reporting year, in tonnes CO₂e. Global files use `LD_20` through `LD_25`. |
+| `production_2020` through `production_2025` | Estimated commercial crop production for each reporting year, in tonnes. |
+| `EF_2020` through `EF_2025` | Discounted emissions divided by that year's production, in tonnes CO₂e per tonne of crop. |
 
+The CO₂, CH₄ and N₂O tables each report one gas's contribution in CO₂e. The CO₂e tables report the combined total.
 
+The [R calculation script](code/sLUC/sLUC_EF_Calculation.R) starts from seven inputs held outside this repository. To recalculate the primary crop tables, place the files listed in the script in an `input/` folder and set `SLUC_DATA_DIR` to its parent directory. From the repository root, run `Rscript code/sLUC/sLUC_EF_Calculation.R --release-layout`. The script prints the new release directory containing `data/sLUC_emission_factors/`.
 
-GID\_0: Country (Administrative level 0) code from GADM 4.1
-GID\_1: Administrative level 1 code from GADM 4.1 (e.g., provinces, states)
-GID\_2: Administrative level 2 code from GADM 4.1 (e.g., municipalities, counties) 
-crop\_type: SPAM\_CODE from below
-LD\_2020 through LD\_2025:  Linearly discounted emissions for reporting year 20XX in tonnes CO2e. Global files abbreviate these columns as `LD_20` through `LD_25`.
-production\_2020 through production\_2025: Annual crop production in tonnes
-EF\_2020 through EF\_2025: Emission factor for reporting year 20XX in tonnes CO2e/tonne crop
-Data for many gases: CO2e, CO2, CH4, and N2O. All are expressed in CO2e
-CO2e is the sum of the others (CO2 + CH4 + N2O).
+### Co-product tables
+
+Each row gives a product, jurisdiction and functional unit. Columns beginning with `COCO_`, `OILP_` or `SOYB_` give the primary crop's discounted emissions, production and combined CO₂e factor for each year. The `co_product` and `functional_unit` columns identify the product and its unit, such as 1 kg of soybean oil. The factors in `co_product_EF_2020` through `co_product_EF_2025` equal each year's primary crop factor multiplied by `allocation_ratio`. They are expressed in kg CO₂e per kg of product, numerically equivalent to tonnes CO₂e per tonne.
+
+To regenerate the nine co-product CSVs using the committed crop tables and the product definitions in the existing files, run `python code/sLUC/update_co_products.py` from the repository root. To use a new R output, first copy `data/co_products_sLUC/` into that release's `data/` folder, then pass the path to that `data/` folder with `--data-dir`.
 
 
 
@@ -126,7 +133,7 @@ yield\_factor\_kg: The inverse of the yield (1/yield) in kg-1
 
 Fitts et al. (2025) developed spatially explicit sLUC emission factors for 42 crop categories at global, national (ADM0) and subnational (ADM1 and ADM2) levels. Each reporting year uses the previous 19 years of deforestation-linked emissions and the reporting year itself. For example, the 2020 factor uses emissions from 2001 to 2020, and the 2025 factor uses emissions from 2006 to 2025.
 
-The dataset uses SPAM 2020 v2.0 cropland maps (10 km resolution) for crop distribution and production, and Global Pasture Watch (Parente et al. 2024) for pasture extent. Global Forest Watch’s tree cover loss data (Hansen et al. 2013, annual updates) and forest carbon flux model (Harris et al. 2021 and Gibbs et al. 2025) provide the loss and emissions estimates. The drivers of forest loss data (Sims et al. 2025) identify loss attributed to permanent agriculture or shifting cultivation. We expect to update the dataset annually as new tree cover loss and emissions data become available.
+The crop calculations use MapSPAM 2020 for crop distribution and production, with the 10 km v2r2 grid intersected with GADM 4.1 boundaries. Global Pasture Watch (Parente et al. 2024) supplies pasture extent. Global Forest Watch’s tree cover loss data (Hansen et al. 2013, annual updates) and forest carbon flux model (Harris et al. 2021 and Gibbs et al. 2025) provide the loss and emissions estimates. The drivers of forest loss data (Sims et al. 2025) identify loss attributed to permanent agriculture or shifting cultivation. We expect to update the dataset annually as new tree cover loss and emissions data become available.
 
 
 

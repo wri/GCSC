@@ -1,4 +1,7 @@
-library(tidyverse)
+library(dplyr)
+library(readr)
+library(stringr)
+library(tibble)
 library(data.table)
 
 # ============================================================
@@ -36,26 +39,46 @@ library(data.table)
 # cell that lies in one GADM unit. key is the zero-based feature number in
 # its part, which geotrellis reports as feature__id.
 #
-# Prepared inputs for this calculation (place CSVs in input/):
+# This is the calculation from prepared inputs. The repository distributes the
+# resulting factors. Preparing the following inputs requires source data outside
+# the repository. Put all seven files named below in SLUC_DATA_DIR/input/.
 #   pieces.csv  part, fid, CELL5M, Id, GID_0, GID_1, GID_2, piece_area_ha,
 #               cell_pieces_area_ha. Use one row per (part, fid). Measure
 #               geodesic areas in hectares on WGS84 after densifying edges to
-#               0.005 degrees. Sum all
-#               pieces for each CELL5M across both parts before selecting jurisdictions.
+#               0.005 degrees. Sum all pieces for each CELL5M across both
+#               parts before selecting jurisdictions.
 #   paf.csv     CELL5M, crop_type, PAF0005, PAF0510, PAF1020 (crop shares,
-#               see sLUC_product_allocation_factor.R).
+#               by loss-year period). The release uses the shares saved with
+#               the September 2026 emissions tables, including PAF1020 for 2025.
+#               sLUC_product_allocation_factor.R documents how shares are
+#               calculated from crop and pasture maps.
 #   ratios.csv  ADM0_NAME, spam_crop, year, ratio (annual country/crop
-#               commercial production divided by its 2020 baseline).
-#   See data/sLUC_emission_factors/RELEASE_NOTES.md for the 2025 inputs
-#   and how to interpret flagged cotton factors.
+#               production relative to 2020). Include the recovered 2025
+#               ratios and any ratios carried forward from 2024. A missing ratio
+#               keeps 2020 production, including for unscaled groups and
+#               unmatched crop/country entries.
+#               Ratios use the cell's MapSPAM country.
+#   geotrellis_p1.tsv and geotrellis_p2.tsv are the September 3, 2026
+#               extractions, with a 10% canopy threshold and 2000 extent.
+#   spam2020V2r2_global_P_TA.csv and spam2020V2r2_global_P_TS.csv are the
+#               original MapSPAM total and rainfed subsistence production tables.
+#   See data/sLUC_emission_factors/RELEASE_NOTES.md for guidance on small
+#   production estimates and the flagged cotton factors.
 #
-# Run top to bottom. Later sections depend on files written earlier in the
-# same run.
+# Set SLUC_DATA_DIR to a working folder containing input/. Run with Rscript
+# and dplyr >= 1.1.1, readr, stringr, tibble and data.table installed.
+# Rscript code/sLUC/sLUC_EF_Calculation.R --release-layout writes factors
+# under a new release folder, in data/sLUC_emission_factors/. Omitting the
+# option keeps the flat emission_factors/ directory used by earlier callers.
 # ============================================================
 
 # ---- User settings ----
-# Root folder for inputs and outputs. Set SLUC_DATA_DIR or edit the path.
-data_dir <- Sys.getenv("SLUC_DATA_DIR", "path/to/your/project/folder")
+# Root folder for inputs and outputs.
+data_dir <- Sys.getenv("SLUC_DATA_DIR")
+if (!dir.exists(data_dir)) stop("Set SLUC_DATA_DIR to the working folder containing input/.")
+args <- commandArgs(trailingOnly = TRUE)
+if (any(!args %in% "--release-layout")) stop("The only supported option is --release-layout.")
+release_layout <- "--release-layout" %in% args
 
 years     <- 2020:2025   # years to compute LD and production for
 out_years <- 2020:2025   # reporting years written to the EF tables
@@ -74,14 +97,26 @@ input_files <- list(
   ratios = file.path(data_dir, "input", "ratios.csv")
 )
 
-results_dir <- file.path(data_dir, "results")           # per-crop LD tables (Section 2 writes, Section 4 reads)
-ef_dir      <- file.path(data_dir, "emission_factors")   # final EF tables (Section 4 writes)
-tables_dir  <- file.path(data_dir, "created_tables")
+required_inputs <- unlist(input_files, use.names = FALSE)
+missing_inputs <- required_inputs[file.access(required_inputs, mode = 4) != 0]
+if (length(missing_inputs)) stop("Missing or unreadable input files: ", paste(missing_inputs, collapse = ", "))
+
+run_dir <- data_dir
+if (release_layout) {
+  run_dir <- file.path(data_dir, "release")
+  if (file.exists(run_dir)) run_dir <- tempfile("release-", tmpdir = data_dir)
+  if (!dir.create(run_dir)) stop("Could not create a fresh release directory: ", run_dir)
+  message("Release output: ", run_dir)
+}
+results_dir <- file.path(run_dir, "results")
+ef_dir <- if (release_layout) file.path(run_dir, "data", "sLUC_emission_factors") else file.path(run_dir, "emission_factors")
+tables_dir <- file.path(run_dir, "created_tables")
+diagnostics_dir <- if (release_layout) tables_dir else ef_dir
 for (d in c(results_dir, ef_dir, tables_dir)) dir.create(d, showWarnings = FALSE, recursive = TRUE)
 # Remove the tables of an earlier run, so that a file which this run does not
 # write again cannot be read back by a later section.
-unlink(list.files(results_dir, pattern = "^LD_.*\\.csv$", full.names = TRUE))
-unlink(list.files(ef_dir, pattern = "\\.csv$", full.names = TRUE))
+unlink(list.files(results_dir, pattern = "^LD_[A-Z]{4}_(CO2e|CO2|CH4|N2O)\\.csv$", full.names = TRUE))
+unlink(list.files(ef_dir, pattern = "^EF_ADM[012]_[A-Z]{4}_(CO2e|CO2|CH4|N2O)\\.csv$", full.names = TRUE))
 
 selected_drivers <- c("Permanent agriculture", "Shifting cultivation")
 gid_cols <- c("GID_0", "GID_1", "GID_2")
@@ -144,14 +179,18 @@ calculate_LD <- function(data,
   data
 }
 
-# Sum LD by jurisdiction from every per-crop LD file of one gas, sum
-# production by jurisdiction from the piece production table, join the two and
-# compute EF = LD / production.
-#
-# A row is written when it has a production record and production is positive
-# in every output year. A row with production and no emissions record has
-# LD = 0 and EF = 0. Rows that are not written are saved in an "excluded" file
-# with their sums.
+write_factors <- function(table, path) {
+  # Keep the factor's four significant digits in the CSV text, too. Downstream
+  # co-product tables multiply these decimal values by their allocation ratios.
+  table %>%
+    mutate(across(starts_with("EF_"), ~ sprintf("%.4g", .x))) %>%
+    write_csv(path)
+}
+
+# Sum emissions and production separately by jurisdiction, then divide the
+# totals. A factor is written when production is positive in every output
+# year. A crop with production and no emissions record has LD = 0 and EF = 0.
+# The excluded file retains the totals for the other rows.
 compute_ef_table <- function(gas, admin_level, piece_production, results_dir, ef_dir) {
   group_cols <- switch(admin_level,
                        admin0 = "GID_0",
@@ -159,6 +198,13 @@ compute_ef_table <- function(gas, admin_level, piece_production, results_dir, ef
                        admin2 = c("GID_0", "GID_1", "GID_2")
   )
   admin_tag <- toupper(sub("admin", "ADM", admin_level))
+  crop_dir <- ef_dir
+  if (release_layout) {
+    level_dir <- switch(admin_level, admin0 = "admin0", admin1 = "adm1", admin2 = "adm2")
+    crop_dir <- file.path(ef_dir, paste0("deforestation_emission_factors_", level_dir),
+                          paste0("individual_commodities_", gas))
+    dir.create(crop_dir, recursive = TRUE, showWarnings = FALSE)
+  }
   ld_cols   <- paste0("LD_", out_years)
   prod_cols <- paste0("production_", out_years)
 
@@ -218,14 +264,14 @@ compute_ef_table <- function(gas, admin_level, piece_production, results_dir, ef
     stopifnot(all(is.finite(as.matrix(ef_output[, c(ld_cols, prod_cols)]))))
 
     if (nrow(ef_output) > 0) {
-      write_csv(ef_output, file.path(ef_dir, paste0("EF_", admin_tag, "_", crop, "_", gas, ".csv")))
+      write_factors(ef_output, file.path(crop_dir, paste0("EF_", admin_tag, "_", crop, "_", gas, ".csv")))
       ef_all_crops[[crop]] <- ef_output
     }
   }
 
   ef_master <- bind_rows(ef_all_crops)
-  write_csv(ef_master, file.path(ef_dir, paste0("emission_factors_", gas, "_", admin_tag, "_master.csv")))
-  write_csv(bind_rows(excluded), file.path(ef_dir, paste0("excluded_rows_", gas, "_", admin_tag, ".csv")))
+  if (!release_layout) write_factors(ef_master, file.path(ef_dir, paste0("emission_factors_", gas, "_", admin_tag, "_master.csv")))
+  write_csv(bind_rows(excluded), file.path(diagnostics_dir, paste0("excluded_rows_", gas, "_", admin_tag, ".csv")))
   list(written = ef_master, all_rows = bind_rows(all_rows))
 }
 
@@ -240,30 +286,50 @@ compute_ef_table <- function(gas, admin_level, piece_production, results_dir, ef
 
 read_geotrellis <- function(path, part) {
   header <- names(fread(path, nrows = 0, sep = "\t"))
-  emission_cols <- grep("^gfw_forest_carbon_gross_emissions_(all_gases|CO2|CH4|N2O)_\\d{4}__Mg_CO2e$", header, value = TRUE)
-  emission_years <- as.integer(str_extract(emission_cols, "\\d{4}(?=__Mg)"))
-  emission_cols <- emission_cols[emission_years <= last_loss_year]
+  loss_years <- (min(years) - 19):last_loss_year
+  emission_cols <- unlist(lapply(c("all_gases", "CO2", "CH4", "N2O"), function(gas) {
+    paste0("gfw_forest_carbon_gross_emissions_", gas, "_", loss_years, "__Mg_CO2e")
+  }))
   setting_cols <- c("umd_tree_cover_density__threshold", "umd_tree_cover_extent__year")
-  x <- fread(path, sep = "\t", select = c("feature__id", setting_cols, "tcl_driver__class", "area__ha", emission_cols))
-  # Rows are summed per feature below, so the file must hold one tree cover
-  # threshold and one extent year.
-  if (nrow(unique(x[, ..setting_cols])) != 1) stop("more than one tree cover threshold or extent year in ", path)
+  required_cols <- c("feature__id", setting_cols, "tcl_driver__class", "area__ha", emission_cols)
+  missing_cols <- setdiff(required_cols, header)
+  if (length(missing_cols)) stop("Missing GeoTrellis columns in ", path, ": ", paste(missing_cols, collapse = ", "))
+  x <- fread(path, sep = "\t", select = required_cols)
+  # Each part must use the release settings; a jurisdiction subset can have
+  # no features in one of the parts.
+  settings <- unique(x[, ..setting_cols])
+  if (nrow(settings) > 1 || anyNA(settings)) stop("Mixed or missing canopy settings in ", path)
+  if (release_layout && !all(settings$umd_tree_cover_density__threshold == 10 & settings$umd_tree_cover_extent__year == 2000)) {
+    stop("Expected a 10% canopy threshold and 2000 tree cover extent in ", path)
+  }
   # Keep only permanent agriculture and shifting cultivation as deforestation drivers
   x <- x[tcl_driver__class %in% selected_drivers]
   if (anyNA(x[, ..emission_cols]) || anyNA(x$area__ha)) stop("missing values in geotrellis output ", path)
   x <- x[, c(list(driver_area__ha = sum(area__ha)), lapply(.SD, sum)), by = feature__id, .SDcols = emission_cols]
   x[, part := part]
-  x
+  list(data = x, settings = settings)
 }
 
-geotrellis_simpl <- rbindlist(lapply(names(input_files$geotrellis), function(p) read_geotrellis(input_files$geotrellis[[p]], p)))
+gt_parts <- lapply(names(input_files$geotrellis), function(p) read_geotrellis(input_files$geotrellis[[p]], p))
+if (nrow(unique(rbindlist(lapply(gt_parts, "[[", "settings")))) > 1) stop("Canopy settings differ across GeoTrellis parts.")
+geotrellis_simpl <- rbindlist(lapply(gt_parts, "[[", "data"))
+rm(gt_parts)
 stopifnot(!anyDuplicated(geotrellis_simpl[, .(part, feature__id)]))
 
 pieces <- fread(input_files$pieces, na.strings = c("", "NA"),
                 colClasses = list(character = c("part", gid_cols)))
+# Quoted missing GADM IDs can survive fread as text. Use the same missing
+# key for production and emissions before the intermediate LD files are read.
+for (gid in gid_cols) set(pieces, which(pieces[[gid]] %in% c("", "NA")), gid, NA_character_)
 stopifnot(!anyDuplicated(pieces[, .(part, fid)]),
           all(pieces$piece_area_ha > 0),
           all(pieces$piece_area_ha <= pieces$cell_pieces_area_ha * (1 + 1e-12)))
+cell_cover <- pieces[, .(share = sum(piece_area_ha) / cell_pieces_area_ha[1],
+                         valid_total = all(is.finite(cell_pieces_area_ha)) &&
+                                       all(cell_pieces_area_ha == cell_pieces_area_ha[1])), by = CELL5M]
+if (any(!cell_cover$valid_total | cell_cover$share > 1 + 1e-9)) {
+  stop("A cell has inconsistent total piece areas or its piece shares exceed one.")
+}
 
 geotrellis_gadm <- merge(pieces[, c("part", "fid", "Id", "CELL5M", gid_cols), with = FALSE],
                          geotrellis_simpl, by.x = c("part", "fid"), by.y = c("part", "feature__id"))
@@ -334,7 +400,7 @@ ts <- read_spam(input_files$ts, "ts_t")
 # value. Negative values are counted and kept.
 prod_long <- merge(ta, ts, by = c("grid_code", "spam_crop"), all = TRUE, suffixes = c("", "_ts"))
 prod_long[, ADM0_NAME := fifelse(is.na(ADM0_NAME), ADM0_NAME_ts, ADM0_NAME)]
-prod_long[, prod_mt := fcoalesce(ta_t, 0) - fcoalesce(ts_t, 0)]
+prod_long[, prod_mt := fcoalesce(as.double(ta_t), 0) - fcoalesce(as.double(ts_t), 0)]
 prod_long[, spam_crop := toupper(spam_crop)]
 message("cell and crop cases with negative commercial production: ", sum(prod_long$prod_mt < 0),
         " (", round(sum(prod_long$prod_mt[prod_long$prod_mt < 0]), 1), " t)")
@@ -348,14 +414,14 @@ prod_long <- prod_long[, .(CELL5M = grid_code, ADM0_NAME, spam_crop, prod_mt)]
 # its base_year production, as in the earlier version.
 ratios <- fread(input_files$ratios, select = c("ADM0_NAME", "spam_crop", "year", "ratio"))
 stopifnot(!anyDuplicated(ratios[, .(ADM0_NAME, spam_crop, year)]))
-ratios_wide <- dcast(ratios[year %in% years[years > base_year]], ADM0_NAME + spam_crop ~ year, value.var = "ratio")
-setnames(ratios_wide, as.character(years[years > base_year]), paste0("factor_", years[years > base_year]))
-
-mapspam_projected <- merge(prod_long, ratios_wide, by = c("ADM0_NAME", "spam_crop"), all.x = TRUE)
-mapspam_projected[[paste0("prod_mt_", base_year)]] <- mapspam_projected$prod_mt
+mapspam_projected <- copy(prod_long)
+mapspam_projected[, (paste0("prod_mt_", base_year)) := prod_mt]
 for (yr in years[years > base_year]) {
-  f <- mapspam_projected[[paste0("factor_", yr)]]
-  mapspam_projected[[paste0("prod_mt_", yr)]] <- mapspam_projected$prod_mt * fifelse(is.na(f), 1, f)
+  ratio_col <- paste0("factor_", yr)
+  mapspam_projected[, (ratio_col) := NA_real_]
+  mapspam_projected[ratios[year == yr], on = .(ADM0_NAME, spam_crop), (ratio_col) := as.double(i.ratio)]
+  f <- mapspam_projected[[ratio_col]]
+  mapspam_projected[, (paste0("prod_mt_", yr)) := prod_mt * fifelse(is.na(f), 1, f)]
 }
 
 production_file <- file.path(tables_dir, "production_by_cell_crop_year.csv")
@@ -399,7 +465,6 @@ for (yr in years) {
 # production summed over its pieces equals the cell's production. With the
 # full set of pieces that is every cell. With a subset of jurisdictions, cells
 # that extend outside the subset are left out of the check.
-cell_cover <- pieces[, .(share = sum(piece_area_ha) / cell_pieces_area_ha[1]), by = CELL5M]
 complete_cells <- cell_cover[abs(share - 1) < 1e-9, CELL5M]
 message("cells with all pieces present: ", length(complete_cells), " of ", nrow(cell_cover))
 for (yr in years) {
@@ -440,7 +505,9 @@ for (gas_label in names(gas_regex)) {
         global[[paste0("EF_", yr)]] <- signif(global[[paste0("LD_", yr)]] / global[[paste0("production_", yr)]], 4)
       }
       names(global) <- sub("^LD_20", "LD_", names(global))
-      write_csv(global, file.path(ef_dir, paste0("global_", gas_label, ".csv")))
+      global_dir <- if (release_layout) file.path(ef_dir, "deforestation_emission_factors_global") else ef_dir
+      dir.create(global_dir, showWarnings = FALSE)
+      write_factors(global, file.path(global_dir, paste0("global_", gas_label, ".csv")))
     }
   }
 }
@@ -450,4 +517,4 @@ warning_schema <- tibble(admin_level = integer(), GID_0 = character(), GID_1 = c
                          production_2025_t = double(), EF_2025_CO2e_t_per_t = double(), warning = character())
 bind_rows(warning_schema, bind_rows(forecast_warnings)) %>%
   arrange(admin_level, GID_0, GID_1, GID_2) %>%
-  write_csv(file.path(ef_dir, "cotton_2025_forecast_warnings.csv"), na = "NA")
+  write_factors(file.path(ef_dir, "cotton_2025_forecast_warnings.csv"))
