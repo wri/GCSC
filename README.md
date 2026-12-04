@@ -6,7 +6,7 @@ This repository contains the code and tables from land use change and land occup
 
 The corrected [crop sLUC factors](data/sLUC_emission_factors/) cover 42 crop categories at global, country, first and second administrative levels for reporting years 2020 to 2025. The [co-product tables](data/co_products_sLUC/) use the corrected cocoa, oil palm and soy factors for the same years at country and both subnational levels. Use this release for all six years when comparing trends. The separate [jdLUC tables](data/jdLUC_emission_factors/) retain their previously published 2020 to 2024 factors.
 
-For some crops and subnational areas, very low estimated production in 2025 can produce an unusually high factor. The [release note](data/sLUC_emission_factors/RELEASE_NOTES.md) explains the correction and how to review these values. The [seed cotton warning table](data/sLUC_emission_factors/cotton_2025_forecast_warnings.csv) lists specific 2025 cases in El Salvador, Guatemala and Honduras.
+Very low estimated production can give a crop an unusually high emission factor. The [2025 low production table](data/sLUC_emission_factors/low_production_2025_warnings.csv) lists every crop and area with a published factor and estimated 2025 commercial production above zero and below one gram. It gives production in tonnes for both 2024 and 2025 and the combined 2025 CO₂e factor. The [release note](data/sLUC_emission_factors/RELEASE_NOTES.md) gives guidance on using these factors.
 
 
 

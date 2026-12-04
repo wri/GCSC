@@ -32,8 +32,8 @@ library(data.table)
 #   - Inputs are the 2025 update inputs: two polygon parts, SPAM 2020 v2r2,
 #     loss years through 2025. A piece is identified by (part, key).
 #   - Crop production uses the same groups as the emissions allocation.
-#   - Retain all calculated cotton factors. List the subnational 2025 records
-#     with an exceptionally small forecast denominator in a companion warning CSV.
+#   - List released 2025 factors with estimated commercial crop production
+#     below one gram in a companion CSV at all four geographic levels.
 #
 # A piece is one polygon of map20v2r2Gadm4_p1 or _p2: the part of one MapSPAM
 # cell that lies in one GADM unit. key is the zero-based feature number in
@@ -63,7 +63,7 @@ library(data.table)
 #   spam2020V2r2_global_P_TA.csv and spam2020V2r2_global_P_TS.csv are the
 #               original MapSPAM total and rainfed subsistence production tables.
 #   See data/sLUC_emission_factors/RELEASE_NOTES.md for guidance on small
-#   production estimates and the flagged cotton factors.
+#   production estimates and the companion warning table.
 #
 # Set SLUC_DATA_DIR to a working folder containing input/. Run with Rscript
 # and dplyr >= 1.1.1, readr, stringr, tibble and data.table installed.
@@ -473,22 +473,25 @@ for (yr in years) {
   if (abs(a - b) > 1e-9 * abs(b)) stop("production is not conserved in ", yr)
 }
 
-# The combined CO2e series identifies records to flag across all four gas series.
-forecast_warnings <- list()
+# One warning per released CO2e row, including rows with zero emissions.
+low_production_warnings <- function(table, level) {
+  if (!"production_2025" %in% names(table)) return(NULL)
+  flagged <- filter(table, production_2025 > 0, production_2025 < 1e-6)
+  for (gid in setdiff(gid_cols, names(flagged))) flagged[[gid]] <- rep("", nrow(flagged))
+  if (!"production_2024" %in% names(flagged)) flagged$production_2024 <- rep(NA_real_, nrow(flagged))
+  flagged %>%
+    transmute(admin_level = level, GID_0, GID_1, GID_2, crop_type, year = 2025L,
+              production_2024_t = production_2024, production_2025_t = production_2025,
+              EF_2025_CO2e_t_per_t = EF_2025,
+              warning = "Estimated 2025 commercial production is below one gram.")
+}
+
+warnings_by_level <- list()
 for (gas_label in names(gas_regex)) {
   for (admin_level in c("admin0", "admin1", "admin2")) {
     ef <- compute_ef_table(gas_label, admin_level, piece_production, results_dir, ef_dir)
-    if (gas_label == "CO2e" && admin_level %in% c("admin1", "admin2") && 2025 %in% out_years &&
-        nrow(ef$written) > 0) {
-      flagged <- ef$written %>%
-        filter(crop_type == "COTT", GID_0 %in% c("SLV", "HND", "GTM"),
-               production_2025 > 0, production_2025 < 1e-6, LD_2025 / production_2025 > 1e15)
-      if (admin_level == "admin1") flagged$GID_2 <- rep("", nrow(flagged))
-      forecast_warnings[[admin_level]] <- flagged %>%
-        transmute(admin_level = if (admin_level == "admin1") 1L else 2L,
-                  GID_0, GID_1, GID_2, crop_type, year = 2025L,
-                  production_2025_t = production_2025, EF_2025_CO2e_t_per_t = EF_2025,
-                  warning = "Forecast 2025 seed cotton production is below one gram. Verify sourcing and production before using the local factor.")
+    if (gas_label == "CO2e") {
+      warnings_by_level[[admin_level]] <- low_production_warnings(ef$written, sub("admin", "", admin_level))
     }
     message("Completed EF for ", gas_label, " at ", admin_level)
 
@@ -508,13 +511,20 @@ for (gas_label in names(gas_regex)) {
       global_dir <- if (release_layout) file.path(ef_dir, "deforestation_emission_factors_global") else ef_dir
       dir.create(global_dir, showWarnings = FALSE)
       write_factors(global, file.path(global_dir, paste0("global_", gas_label, ".csv")))
+      if (gas_label == "CO2e") warnings_by_level[["global"]] <- low_production_warnings(global, "global")
     }
   }
 }
 
-warning_schema <- tibble(admin_level = integer(), GID_0 = character(), GID_1 = character(),
+warning_schema <- tibble(admin_level = character(), GID_0 = character(), GID_1 = character(),
                          GID_2 = character(), crop_type = character(), year = integer(),
-                         production_2025_t = double(), EF_2025_CO2e_t_per_t = double(), warning = character())
-bind_rows(warning_schema, bind_rows(forecast_warnings)) %>%
-  arrange(admin_level, GID_0, GID_1, GID_2) %>%
-  write_factors(file.path(ef_dir, "cotton_2025_forecast_warnings.csv"))
+                         production_2024_t = double(), production_2025_t = double(),
+                         EF_2025_CO2e_t_per_t = double(), warning = character())
+bind_rows(warning_schema, bind_rows(warnings_by_level)) %>%
+  arrange(match(admin_level, c("global", "0", "1", "2")),
+          across(all_of(gid_cols), ~ coalesce(.x, "NA")), crop_type, .locale = "C") %>%
+  write_factors(file.path(ef_dir, "low_production_2025_warnings.csv"))
+old_warning <- file.path(ef_dir, "cotton_2025_forecast_warnings.csv")
+if (!release_layout && file.exists(old_warning) && !file.remove(old_warning)) {
+  stop("Could not remove the superseded warning file: ", old_warning)
+}

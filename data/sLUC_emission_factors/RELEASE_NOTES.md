@@ -20,4 +20,4 @@ For some crops and subnational areas, estimated commercial production in 2025 wa
 
 Before using an unusually high factor in an inventory, check the 2025 production estimate for the crop in your sourcing area. If you cannot verify the estimate, consider using a factor for a larger area with better production data and document your choice.
 
-For seed cotton, the [2025 forecast warning table](cotton_2025_forecast_warnings.csv) lists specific departments and districts in El Salvador, Guatemala and Honduras with unusually high factors.
+The [2025 low production table](low_production_2025_warnings.csv) lists every crop and area in the factor tables with estimated 2025 commercial production above zero and below one gram. All 399 records are subnational and span 37 crop categories across 27 countries and territories. The table shows 2024 production for comparison. Rows with zero allocated emissions are included and have a factor of zero.
