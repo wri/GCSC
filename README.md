@@ -4,9 +4,9 @@ This repository contains the code and tables from land use change and land occup
 
 ## December 2026 crop sLUC update
 
-The corrected [crop sLUC factors for 2020 to 2025](data/sLUC_emission_factors/) cover 42 crops at global, country, first and second administrative levels. Use these tables for all six reporting years. The jdLUC and derived co-product tables retain their earlier versions.
+The corrected [crop sLUC factors](data/sLUC_emission_factors/) cover 42 crop categories at global, country, first and second administrative levels for reporting years 2020 to 2025. The [co-product tables](data/co_products_sLUC/) use the corrected cocoa, oil palm and soy factors for the same years at country and both subnational levels. Use this release for all six years when comparing trends. The separate [jdLUC tables](data/jdLUC_emission_factors/) retain their previously published 2020 to 2024 factors.
 
-The [release note](data/sLUC_emission_factors/RELEASE_NOTES.md) describes the production correction and the provisional inputs for 2025. Before using a 2025 subnational seed cotton factor, check the [forecast warnings](data/sLUC_emission_factors/cotton_2025_forecast_warnings.csv).
+For some crops and subnational areas, very low estimated production in 2025 can produce an unusually high factor. The [release note](data/sLUC_emission_factors/RELEASE_NOTES.md) explains the correction and how to review these values. The [seed cotton warning table](data/sLUC_emission_factors/cotton_2025_forecast_warnings.csv) lists specific 2025 cases in El Salvador, Guatemala and Honduras.
 
 
 
@@ -124,7 +124,9 @@ yield\_factor\_kg: The inverse of the yield (1/yield) in kg-1
 
 
 
-The dataset developed by Fitts et al. (2025) provides globally consistent, spatially explicit estimates of statistical land use change (sLUC) emission factors for 42 agricultural crops across multiple spatial scales—global, national (ADM0), subnational (ADM1), and local administrative units (ADM2). Emission factors quantify greenhouse gas emissions from deforestation linked to agricultural expansion over a 20-year assessment period (2001–2020), aligning with the first full time span of Global Forest Watch’s annual tree cover loss and forest carbon flux data. Emission factors are available for reporting years 2020 through 2025 and we expect to update the dataset annually as new tree cover loss and emissions data become available. The dataset integrates several harmonized, open-source geospatial inputs: the SPAM 2020 v2.0 cropland maps (10 km resolution) for crop distribution and production; Global Forest Watch’s tree cover loss (Hansen et al. 2013, annual updates) and forest carbon flux model (Harris et al. 2021; Gibbs et al. 2025) for estimating deforestation-related emissions; Global Pasture Watch (Parente et al. 2024) for pasture extent; and drivers of forest loss (Sims et al. 2025) to isolate agriculture-driven deforestation.
+Fitts et al. (2025) developed spatially explicit sLUC emission factors for 42 crop categories at global, national (ADM0) and subnational (ADM1 and ADM2) levels. Each reporting year uses the previous 19 years of deforestation-linked emissions and the reporting year itself. For example, the 2020 factor uses emissions from 2001 to 2020, and the 2025 factor uses emissions from 2006 to 2025.
+
+The dataset uses SPAM 2020 v2.0 cropland maps (10 km resolution) for crop distribution and production, and Global Pasture Watch (Parente et al. 2024) for pasture extent. Global Forest Watch’s tree cover loss data (Hansen et al. 2013, annual updates) and forest carbon flux model (Harris et al. 2021 and Gibbs et al. 2025) provide the loss and emissions estimates. The drivers of forest loss data (Sims et al. 2025) identify loss attributed to permanent agriculture or shifting cultivation. We expect to update the dataset annually as new tree cover loss and emissions data become available.
 
 
 
@@ -238,23 +240,11 @@ Traceability level to choose:
 
 
 
-We recommend using sLUC at the finest level of traceability available (i.e., municipalities or counties are preferred over states and regions, and the latter are preferred over country-level traceability) to more accurately represent emissions in the sourcing area. When using a national-level emission factor, emissions are averaged across the country and areas of high or low emissions would not be identified or appropriately represented when reporting.
+Use the most detailed factor that your sourcing information and the production data support. Country factors average across areas that can have very different levels of deforestation.
 
+Check the estimated commercial production before using an unusually high local factor. The calculation excludes subsistence production, and the crop map can assign a small amount of commercial production to a city or another area that grows little of the crop. If you cannot verify the production estimate, consider using a factor for a larger area with better production data, such as the state or province, and document your choice. If you use a production threshold, explain why it fits your supply chain.
 
-
-Some considerations to have when choosing the municipality-level traceability:
-
-
-
--When a municipality has very low commercial production volumes (e.g., <10 tonnes of a crop for a whole municipality), we recommend scaling up a traceability level (i.e., admin 1) and use the state/provincial-level sLUC emission factor instead. Companies can choose their own production threshold that is meaningful in their supply chain and justify their choice when reporting.
-
-
-
-This methodology excludes subsistence crop production from the cropland footprint in our analysis because it is unlikely to be linked to commercial commodity value chains. Therefore, some locations might see elevated emissions that get allocated to very little commercial crop production. Another scenario when these elevated emissions might be assigned to very little amount of crop is when a municipality is a city where very little crop production occurs, but the nature of the statistical data allocates a small amount of the crop to that area. In both scenarios, we recommend scaling up to administrative level 1 sLUC emission factor.
-
-
-
--For very small municipalities smaller than or of similar size to the best-available spatial unit for gridded sLUC (e.g., <10km2) it is recommended to scale up to administrative level 1 (e.g., state/province).
+For municipalities smaller than or similar in area to the gridded data used to calculate sLUC (for example, a municipality under 10 km²), we recommend using the state or provincial factor.
 
 
 
