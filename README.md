@@ -1,6 +1,12 @@
 # sLUC emission factors related to deforestation and land occupation
 
-This repository contains the code and tables from land use change and land occupation emissions
+This repository contains the code and tables from land use change and land occupation emissions.
+
+## December 2026 crop sLUC update
+
+The corrected [crop sLUC factors for 2020 to 2025](data/sLUC_emission_factors/) cover 42 crops at global, country, first and second administrative levels. Use these tables for all six reporting years. The jdLUC and derived co-product tables retain their earlier versions.
+
+The [release note](data/sLUC_emission_factors/RELEASE_NOTES.md) describes the production correction and the provisional inputs for 2025. Before using a 2025 subnational seed cotton factor, check the [forecast warnings](data/sLUC_emission_factors/cotton_2025_forecast_warnings.csv).
 
 
 
@@ -12,11 +18,16 @@ This repository contains the code and tables from land use change and land occup
 
 
 
-The sLUC emission tables (CSV format) are located in the "data" folder, under the "sLUC\_emission\_factors".
+The [crop sLUC data directory](data/sLUC_emission_factors/) contains four levels.
 
-There are four subfolders in here: deforestation\_emission\_factors\_XXX . The final portion of the name (i.e, XXX) represents the traceability level: global, admin0 (administrative level 0: country), admin1 (administrative level 1: state, province), and admin2 (administrative level 2: municipality, county, etc.)
+| Level | Folder |
+| --- | --- |
+| Global | [Global factors](data/sLUC_emission_factors/deforestation_emission_factors_global/) |
+| Country (ADM0) | [Country factors](data/sLUC_emission_factors/deforestation_emission_factors_admin0/) |
+| State or province (ADM1) | [ADM1 factors](data/sLUC_emission_factors/deforestation_emission_factors_adm1/) |
+| Municipality, county or equivalent (ADM2) | [ADM2 factors](data/sLUC_emission_factors/deforestation_emission_factors_adm2/) |
 
-Each subfolder has more folders inside containing the data per each crop category. The folder structure "individual\_commodities\_GAS" will have the independent CSV tables for each commodity in the following name structure "EF\_ADMX\_CROP\_GAS.csv"
+The global folder contains one file per gas series, with one row per crop. The three administrative folders group individual crop CSVs by gas. For example, the ADM0 seed cotton factor for all gases combined is in `individual_commodities_CO2e/EF_ADM0_COTT_CO2e.csv`.
 
 
 
@@ -38,9 +49,9 @@ GID\_0: Country (Administrative level 0) code from GADM 4.1
 GID\_1: Administrative level 1 code from GADM 4.1 (e.g., provinces, states)
 GID\_2: Administrative level 2 code from GADM 4.1 (e.g., municipalities, counties) 
 crop\_type: SPAM\_CODE from below
-LD\_2020 through LD\_2024:  Linearly discounted emissions for reporting year 20XX in tonnes (t)
-production\_2020 through production\_2024: Annual crop production in tonnes
-EF\_2020 through EF\_2024: Emission factor for reporting year 20XX in tonnes CO2e/tonne crop
+LD\_2020 through LD\_2025:  Linearly discounted emissions for reporting year 20XX in tonnes CO2e. Global files abbreviate these columns as `LD_20` through `LD_25`.
+production\_2020 through production\_2025: Annual crop production in tonnes
+EF\_2020 through EF\_2025: Emission factor for reporting year 20XX in tonnes CO2e/tonne crop
 Data for many gases: CO2e, CO2, CH4, and N2O. All are expressed in CO2e
 CO2e is the sum of the others (CO2 + CH4 + N2O).
 
@@ -113,7 +124,7 @@ yield\_factor\_kg: The inverse of the yield (1/yield) in kg-1
 
 
 
-The dataset developed by Fitts et al. (2025) provides globally consistent, spatially explicit estimates of statistical land use change (sLUC) emission factors for 42 agricultural crops across multiple spatial scales—global, national (ADM0), subnational (ADM1), and local administrative units (ADM2). Emission factors quantify greenhouse gas emissions from deforestation linked to agricultural expansion over a 20-year assessment period (2001–2020), aligning with the first full time span of Global Forest Watch’s annual tree cover loss and forest carbon flux data. Emission factors are available for reporting years 2020 through 2024 and we expect to update the dataset annually as new tree cover loss and emissions data become available. The dataset integrates several harmonized, open-source geospatial inputs: the SPAM 2020 v2.0 cropland maps (10 km resolution) for crop distribution and production; Global Forest Watch’s tree cover loss (Hansen et al. 2013, annual updates) and forest carbon flux model (Harris et al. 2021; Gibbs et al. 2025) for estimating deforestation-related emissions; Global Pasture Watch (Parente et al. 2024) for pasture extent; and drivers of forest loss (Sims et al. 2025) to isolate agriculture-driven deforestation.
+The dataset developed by Fitts et al. (2025) provides globally consistent, spatially explicit estimates of statistical land use change (sLUC) emission factors for 42 agricultural crops across multiple spatial scales—global, national (ADM0), subnational (ADM1), and local administrative units (ADM2). Emission factors quantify greenhouse gas emissions from deforestation linked to agricultural expansion over a 20-year assessment period (2001–2020), aligning with the first full time span of Global Forest Watch’s annual tree cover loss and forest carbon flux data. Emission factors are available for reporting years 2020 through 2025 and we expect to update the dataset annually as new tree cover loss and emissions data become available. The dataset integrates several harmonized, open-source geospatial inputs: the SPAM 2020 v2.0 cropland maps (10 km resolution) for crop distribution and production; Global Forest Watch’s tree cover loss (Hansen et al. 2013, annual updates) and forest carbon flux model (Harris et al. 2021; Gibbs et al. 2025) for estimating deforestation-related emissions; Global Pasture Watch (Parente et al. 2024) for pasture extent; and drivers of forest loss (Sims et al. 2025) to isolate agriculture-driven deforestation.
 
 
 
@@ -256,4 +267,3 @@ Uncertainty:
 
 
 Our ability to calculate uncertainty on our results depends on the uncertainty of our input datasets, including SPAM, which does not provide pixel-level uncertainty and the carbon flux model (CFM). The CFM also does not quantify uncertainty in emissions from the CFM at spatial scales below climate domain (boreal, temperate, subtropical, and tropical forests) due to limitations in the uncertainty of the input datasets. However, the GHG protocol’s LSRS does not require quantitative uncertainty assessments.
-
