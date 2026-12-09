@@ -4,7 +4,7 @@ This repository contains the code and tables from land use change and land occup
 
 ## December 2026 crop sLUC update
 
-The corrected [crop sLUC factors](data/sLUC_emission_factors/) cover 42 crop categories at global, country, first and second administrative levels for reporting years 2020 to 2025. The [co-product tables](data/co_products_sLUC/) use the corrected cocoa, oil palm and soy factors for the same years at country and both subnational levels. Use this release for all six years when comparing trends. The separate [jdLUC tables](data/jdLUC_emission_factors/) retain their previously published 2020 to 2024 factors.
+The corrected [crop sLUC factors](data/sLUC_emission_factors/) cover 42 crop categories at global, country, first and second administrative levels for reporting years 2020 to 2025. The [co-product tables](data/co_products_sLUC/) use the corrected cocoa, oil palm and soy factors for the same years at country and both subnational levels. Use this release for all six years when comparing trends. The [2020 to 2024 jdLUC release note](data/jdLUC_emission_factors/RELEASE_NOTES.md) describes the district yield and oil palm corrections and the annual soy comparison.
 
 Very low estimated production can give a crop an unusually high emission factor. The [2025 low production table](data/sLUC_emission_factors/low_production_2025_warnings.csv) lists every crop and area with a published factor and estimated 2025 commercial production above zero and below one gram. It gives production in tonnes for both 2024 and 2025 and the combined 2025 CO₂e factor. The [release note](data/sLUC_emission_factors/RELEASE_NOTES.md) gives guidance on using these factors.
 
